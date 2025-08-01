@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using Unity.Robotics;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Unity.Robotics.UrdfImporter.Control
 {
@@ -27,11 +28,25 @@ namespace Unity.Robotics.UrdfImporter.Control
         public float torque = 100f; // Units: Nm or N
         public float acceleration = 5f;// Units: m/s^2 / degree/s^2
 
+        public float DistanceError;
+        public Slider shoulderSlider;
+        public Slider armSlider;
+        public Slider elbowSlider;
+        public Slider wristSlider;
+        public Slider handSlider;
+        public Slider toolSlider;
+
+        public float[] theta;
+
+        private bool looptime = false;
+        public float t = 0;
+
         [Tooltip("Color to highlight the currently selected join")]
         public Color highLightColor = new Color(1.0f, 0, 0, 1.0f);
 
         void Start()
         {
+            theta = new float[5];
             previousIndex = selectedIndex = 1;
             this.gameObject.AddComponent<FKRobot>();
             articulationChain = this.GetComponentsInChildren<ArticulationBody>();
@@ -51,15 +66,17 @@ namespace Unity.Robotics.UrdfImporter.Control
 
         void SetSelectedJointIndex(int index)
         {
-            if (articulationChain.Length > 0) 
+            if (articulationChain.Length > 0)
             {
                 selectedIndex = (index + articulationChain.Length) % articulationChain.Length;
             }
         }
 
+
+
         void Update()
         {
-            bool SelectionInput1 = Input.GetKeyDown("right");
+            /*bool SelectionInput1 = Input.GetKeyDown("right");
             bool SelectionInput2 = Input.GetKeyDown("left");
 
             SetSelectedJointIndex(selectedIndex); // to make sure it is in the valid range
@@ -76,8 +93,92 @@ namespace Unity.Robotics.UrdfImporter.Control
                 Highlight(selectedIndex);
             }
 
-            UpdateDirection(selectedIndex);
+            UpdateDirection(selectedIndex);*/
+
+            //current.joint.xDrive.target = shoulderSlider.value;
+            if (looptime)
+            {
+                t += 0.02f;
+                //Debug.Log("1: " + t);
+            }
+            for (int idx = 1; idx <= 6; idx++)
+            {
+                if (idx == 4) continue;
+
+                float value = 0;
+
+                JointControl arm = articulationChain[idx].GetComponent<JointControl>();
+
+                switch (idx)
+                {
+                    case 1:
+                        value = shoulderSlider.value;
+                        theta[0] = arm.joint.xDrive.target;
+                        break;
+                    case 2:
+                        value = armSlider.value;
+                        theta[1] = arm.joint.xDrive.target;
+                        break;
+                    case 3:
+                        value = elbowSlider.value;
+                        theta[2] = arm.joint.xDrive.target;
+                        break;
+                    case 5:
+                        value = wristSlider.value;
+                        theta[3] = arm.joint.xDrive.target;
+                        break;
+                    case 6:
+                        value = handSlider.value;
+                        theta[4] = arm.joint.xDrive.target;
+                        break;
+                }
+
+                if (value > arm.joint.xDrive.target)
+                {
+                    arm.direction = RotationDirection.Positive;
+                    arm.CalculateSpeed(Math.Abs(value - arm.joint.xDrive.target), DistanceError);
+                    ;
+                }
+                else if (value < arm.joint.xDrive.target)
+                {
+                    arm.direction = RotationDirection.Negative;
+                    arm.CalculateSpeed(Math.Abs(value - arm.joint.xDrive.target), DistanceError);
+                }
+                else
+                {
+                    arm.direction = RotationDirection.None;
+                }
+
+                speed = arm.speed;
+            }
+
+            for (int idx = 11; idx <= 13; idx += 2)
+            {
+                JointControl arm = articulationChain[idx].GetComponent<JointControl>();
+                float value = toolSlider.value;
+                if (idx == 11) value = -value;
+                if (value > 0)
+                {
+                    arm.direction = RotationDirection.Positive;
+                }
+                else if (value < 0)
+                {
+                    arm.direction = RotationDirection.Negative;
+                }
+                else
+                {
+                    arm.direction = RotationDirection.None;
+                }
+            }
+
         }
+
+        public void StartMove()
+        {
+            looptime = true;
+            t = 0;
+        }
+
 
         /// <summary>
         /// Highlights the color of the robot by changing the color of the part to a color set by the user in the inspector window
@@ -85,7 +186,7 @@ namespace Unity.Robotics.UrdfImporter.Control
         /// <param name="selectedIndex">Index of the link selected in the Articulation Chain</param>
         private void Highlight(int selectedIndex)
         {
-            if (selectedIndex == previousIndex || selectedIndex < 0 || selectedIndex >= articulationChain.Length) 
+            if (selectedIndex == previousIndex || selectedIndex < 0 || selectedIndex >= articulationChain.Length)
             {
                 return;
             }
@@ -108,7 +209,7 @@ namespace Unity.Robotics.UrdfImporter.Control
 
         void DisplaySelectedJoint(int selectedIndex)
         {
-            if (selectedIndex < 0 || selectedIndex >= articulationChain.Length) 
+            if (selectedIndex < 0 || selectedIndex >= articulationChain.Length)
             {
                 return;
             }
@@ -121,7 +222,7 @@ namespace Unity.Robotics.UrdfImporter.Control
         /// <param name="jointIndex">Index of the link selected in the Articulation Chain</param>
         private void UpdateDirection(int jointIndex)
         {
-            if (jointIndex < 0 || jointIndex >= articulationChain.Length) 
+            if (jointIndex < 0 || jointIndex >= articulationChain.Length)
             {
                 return;
             }
@@ -135,7 +236,7 @@ namespace Unity.Robotics.UrdfImporter.Control
                 previousIndex = jointIndex;
             }
 
-            if (current.controltype != control) 
+            if (current.controltype != control)
             {
                 UpdateControlType(current);
             }
@@ -195,10 +296,10 @@ namespace Unity.Robotics.UrdfImporter.Control
 
         public void OnGUI()
         {
-            GUIStyle centeredStyle = GUI.skin.GetStyle("Label");
-            centeredStyle.alignment = TextAnchor.UpperCenter;
-            GUI.Label(new Rect(Screen.width / 2 - 200, 10, 400, 20), "Press left/right arrow keys to select a robot joint.", centeredStyle);
-            GUI.Label(new Rect(Screen.width / 2 - 200, 30, 400, 20), "Press up/down arrow keys to move " + selectedJoint + ".", centeredStyle);
+            //GUIStyle centeredStyle = GUI.skin.GetStyle("Label");
+            //centeredStyle.alignment = TextAnchor.UpperCenter;
+            //GUI.Label(new Rect(Screen.width / 2 - 200, 10, 400, 20), "Press left/right arrow keys to select a robot joint.", centeredStyle);
+            //GUI.Label(new Rect(Screen.width / 2 - 200, 30, 400, 20), "Press up/down arrow keys to move " + selectedJoint + ".", centeredStyle);
         }
     }
 }
